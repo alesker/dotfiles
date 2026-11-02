@@ -34,4 +34,5 @@ alias lazygit='lazygit --use-config-file "$HOME/.config/lazygit/config.yml"'
 alias lzg='lazygit'
 alias lzd='lazydocker'
 
-alias opco='opencode'
+alias oc='opencode'
+alias ocsr='opencode service restart'
