@@ -1,0 +1,9 @@
+version: 1
+git_protocol: ssh
+editor: nvim
+prefer_editor_prompt: enabled
+pager: less --RAW-CONTROL-CHARS --mouse
+accessible_colors: enabled
+
+aliases:
+  co: pr checkout

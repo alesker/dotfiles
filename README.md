@@ -96,7 +96,7 @@ Bundle other brewfiles depending on the machine (personal, work, etc.)
 #### Link configs packages with GNU Stow
 
 ```sh
-stow aerospace bat fzf ghostty gir htop karabiner lazygit mise nvim treehouse tuicr yazi zsh
+stow aerospace bat fzf gh ghostty gir htop karabiner lazygit mise nvim treehouse tuicr yazi zsh
 ```
 
 #### Add .gitconfig linked with .gitconfig-dotfiles
