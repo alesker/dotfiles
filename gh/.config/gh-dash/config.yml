@@ -1,0 +1,30 @@
+smartFilteringAtLaunch: false
+
+prSections:
+  - title: PRs on deck
+    filters: is:open involves:@me
+  - title: My PRs
+    filters: is:open author:@me
+  - title: Might need my review
+    filters: is:open review-requested:@me
+
+defaults:
+  view: prs
+  refetchIntervalMinutes: 1
+  preview:
+    open: false
+
+pager:
+  diff: >-
+    delta
+    --syntax-theme=gruvbox-$(system-appearance)
+    --features=diff-theme-$(system-appearance)
+    --side-by-side
+    --line-numbers
+    --paging=always #magic___^_^___line
+keybindings:
+  prs:
+    - key: ctrl+o
+      name: Open PR in tuicr
+      command: >-
+        tuicr pr "https://${GH_HOST:-github.com}/{{.RepoName}}/pull/{{.PrNumber}}"
