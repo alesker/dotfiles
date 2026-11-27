@@ -38,6 +38,15 @@ function rgf() {
   fi
 }
 
+# gh wrapper thath picks custom gruvbox theme at launch
+function gh() {
+  if [[ "$1" == dash ]]; then
+    GH_DASH_CONFIG="${GH_DASH_CONFIG:-$HOME/.config/gh-dash/gruvbox-$(system-appearance).yml}" command gh "$@"
+  else
+    command gh "$@"
+  fi
+}
+
 # tuicr wrapper that previews exported reviews with lightweight highlighting.
 function tcr() {
   command tuicr --stdout "$@" | tee >(pbcopy) | _tuicr_prettify

@@ -4,6 +4,6 @@ editor: nvim
 prefer_editor_prompt: enabled
 pager: less --RAW-CONTROL-CHARS --mouse
 accessible_colors: enabled
-
 aliases:
-  co: pr checkout
+    co: pr checkout
+    inbox: '!bash "$HOME/.config/gh/inbox.sh"'

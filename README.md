@@ -115,6 +115,13 @@ git config --global include.path '~/.gitconfig-dotfiles'
 mise install
 ```
 
+
+#### Install GitHub CLI extensions
+
+```sh
+gh extension install dlvhdr/gh-dash
+```
+
 #### Add local and organization-specific configurations
 
 ##### .zshrc

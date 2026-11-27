@@ -1,0 +1,24 @@
+theme:
+  colors:
+    text:
+      primary: "#ebdbb2"
+      secondary: "#d5c4a1"
+      inverted: "#282828"
+      faint: "#a89984"
+      warning: "#fabd2f"
+      success: "#b8bb26"
+      error: "#fb4934"
+      actor: "#83a598"
+    background:
+      selected: "#3c3836"
+    border:
+      primary: "#665c54"
+      secondary: "#504945"
+      faint: "#3c3836"
+    icon:
+      newcontributor: "#b8bb26"
+      contributor: "#83a598"
+      collaborator: "#fabd2f"
+      member: "#8ec07c"
+      owner: "#d3869b"
+      unknownrole: "#928374"
