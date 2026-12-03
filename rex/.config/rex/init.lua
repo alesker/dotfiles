@@ -1,5 +1,6 @@
 local plugins = os.getenv("HOME") .. "/.config/rex/plugins/"
 dofile(plugins .. "breadcrumbs/init.lua")
+dofile(plugins .. "thrall/init.lua")
 
 rex.bind("ctrl+cmd+t", "new_subtab")
 
