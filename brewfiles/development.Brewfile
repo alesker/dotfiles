@@ -22,6 +22,7 @@ brew "golang"
 brew "go-air"
 brew "go-blueprint"
 
+cask "anomalyco/tap/hex"
 cask "fork"
 cask "linear"
 cask "hay-kot/scaffold-tap/scaffold"
