@@ -1,3 +1,8 @@
+local plugins = os.getenv("HOME") .. "/.config/rex/plugins/"
+dofile(plugins .. "breadcrumbs/init.lua")
+
+rex.bind("ctrl+cmd+t", "new_subtab")
+
 rex.action({
   name = "smart_split",
   title = "Smart Split",
