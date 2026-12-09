@@ -1,6 +1,8 @@
 # Taps
 tap "alesker/tap", "git@github.com:alesker/homebrew-tap.git", trusted: true
+tap "mattt/tap", trusted: true
 tap "nikitabobko/tap", trusted: true
+tap "qu8n/tap", trusted: true
 
 # Shell and environment
 brew "antidote"
@@ -12,10 +14,11 @@ brew "zsh"
 
 # Source control
 brew "delta"
+brew "gh"
 brew "git"
-brew "alesker/tap/neo"
 
 # Editor
+brew "alesker/tap/neo"
 brew "neovim"
 brew "tree-sitter-cli"
 
@@ -25,6 +28,7 @@ brew "eza"
 brew "fzf"
 brew "htop"
 brew "fastfetch"
+brew "qu8n/tap/mddog"
 brew "pandoc"
 brew "pwgen"
 brew "tlrc"
@@ -32,12 +36,16 @@ brew "viu"
 brew "wget"
 brew "yazi"
 
+# AI
+brew "mattt/tap/things"
+
 # Casks
 cask "1password"
 cask "1password-cli"
 cask "nikitabobko/tap/aerospace"
 cask "basictex"
 cask "deckset"
+cask "anomalyco/tap/hex"
 cask "grammarly-desktop"
 cask "karabiner-elements"
 cask "obsidian"
