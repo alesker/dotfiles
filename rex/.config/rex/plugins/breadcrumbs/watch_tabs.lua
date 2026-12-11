@@ -1,7 +1,7 @@
--- Started under the session's title-listener lock by init.lua.
-local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/watch_titles%.lua$")
+-- Started under the session's listener lock by init.lua.
+local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/watch_tabs%.lua$")
 local titles = dofile(root .. "/titles.lua")
-local session = assert(rex.session_id, "Run the Breadcrumbs title listener in a Rex session")
+local session = assert(rex.session_id, "Run the Breadcrumbs tab listener in a Rex session")
 local expected_labels = {}
 local recovered_labels = {}
 local observed_trails = {}
@@ -19,12 +19,114 @@ local function read_record(id)
   return unreadable_record
 end
 
-local function refresh_titles()
-  local view = assert(rex.session.view({ session_id = session }))
+local function tab_index(order, tab)
+  for index, window in ipairs(order) do
+    if window == tab then
+      return index
+    end
+  end
+  error("Missing Rex tab in the current order: " .. tab.window_id)
+end
+
+local function same_tab_order(first, second)
+  if #first ~= #second then
+    return false
+  end
+  for index, window in ipairs(first) do
+    if window.window_id ~= second[index].window_id then
+      return false
+    end
+  end
+  return true
+end
+
+local function move_subtab(current, position, before)
+  -- A native move may have landed during title refresh or an earlier correction.
+  -- Its view-change event will start a fresh pass.
+  local live = assert(rex.session.view({ session_id = session })).windows or {}
+  if not same_tab_order(current, live) then
+    return false
+  end
+  local window, successor = current[position], current[before]
+  local moved, err = rex.session.move_window({
+    session_id = session,
+    window_id = window.window_id,
+    before_window_id = successor and successor.window_id,
+  })
+  if not moved then
+    rex.log("warn", "Cannot group Breadcrumbs sub-tab " .. window.window_id .. ": " .. err)
+    return false
+  end
+  table.remove(current, position)
+  if position < before then
+    before = before - 1
+  end
+  table.insert(current, before, window)
+  return true
+end
+
+local function group_subtabs(current, windows, records)
+  local roots, children = {}, {}
+  for _, window in ipairs(current) do
+    local record = records[window.window_id]
+    if record == unreadable_record then
+      -- Its unknown parent could change the order of the other tabs.
+      return
+    end
+    local parent_id = record and record.parent_id
+    if parent_id and windows[parent_id] then
+      local siblings = children[parent_id] or {}
+      siblings[#siblings + 1] = window
+      children[parent_id] = siblings
+    else
+      roots[#roots + 1] = window
+    end
+  end
+
+  local desired, root_for = {}, {}
+  local function append_group(tabs, root)
+    for _, window in ipairs(tabs) do
+      desired[#desired + 1] = window
+      root_for[window] = root
+      local subtabs = children[window.window_id]
+      if subtabs then
+        append_group(subtabs, root or window)
+      end
+    end
+  end
+  append_group(roots)
+  if same_tab_order(current, desired) then
+    return
+  end
+
+  -- Move sub-tabs past their root from right to left so siblings keep their order.
+  for position = #current, 1, -1 do
+    local root = root_for[current[position]]
+    if root then
+      local root_position = tab_index(current, root)
+      if position < root_position and not move_subtab(current, position, root_position + 1) then
+        return
+      end
+    end
+  end
+
+  -- Each sub-tab now follows its root. Fill each group from left to right.
+  for position, window in ipairs(desired) do
+    if current[position] ~= window then
+      local from = tab_index(current, window)
+      if not move_subtab(current, from, position) then
+        return
+      end
+    end
+  end
+end
+
+local function refresh_tabs()
+  local ordered_windows = assert(rex.session.view({ session_id = session })).windows or {}
   local windows, records, process_names = {}, {}, {}
   local referenced_parents = {}
   focused_windows, automatic_windows = {}, {}
-  for _, window in ipairs(view.windows) do
+  for _, window in ipairs(ordered_windows) do
     local id = window.window_id
     windows[id] = window
     if window.focused_block_id then
@@ -140,9 +242,10 @@ local function refresh_titles()
     return record
   end
 
-  for _, window in ipairs(view.windows) do
+  for _, window in ipairs(ordered_windows) do
     refresh(window)
   end
+  group_subtabs(ordered_windows, windows, records)
   for id in pairs(observed_trails) do
     if not windows[id] and not referenced_parents[id] then
       observed_trails[id] = nil
@@ -158,7 +261,7 @@ local function schedule_refresh()
   scheduled = true
   rex.after(0.05, function()
     scheduled = false
-    refresh_titles()
+    refresh_tabs()
   end)
 end
 
@@ -220,7 +323,7 @@ rex.on("client_perform_requested", function(_, event)
     schedule_refresh()
     reply.result = {}
   else
-    reply.error = { code = "refused", message = "Unknown Breadcrumbs title request" }
+    reply.error = { code = "refused", message = "Unknown Breadcrumbs listener request" }
   end
   rex.call("client.reply", reply)
 end)

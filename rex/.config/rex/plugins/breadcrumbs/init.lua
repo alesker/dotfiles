@@ -53,7 +53,7 @@ local function place_after_parent(session, window_id, parent_id)
   return "The parent tab is no longer in this Rex session"
 end
 
-local function title_listener(session, label)
+local function tab_listener(session, label)
   local clients = assert(rex.session.list_clients({ session_id = session }))
   for _, client in ipairs(clients.clients) do
     if client.info and client.info.label == label and client.connection_state == "connected" then
@@ -62,7 +62,7 @@ local function title_listener(session, label)
   end
 end
 
-local function launch_title_listener(session, label)
+local function launch_tab_listener(session, label)
   local server = assert(rex.call("server.status", {}))
   local endpoint
   for _, listener in ipairs(server.listeners) do
@@ -71,7 +71,7 @@ local function launch_title_listener(session, label)
       break
     end
   end
-  assert(endpoint, "No local Rex socket for the Breadcrumbs title listener")
+  assert(endpoint, "No local Rex socket for the Breadcrumbs tab listener")
   -- The Mac app starts the server with a PATH that may not contain the Rex CLI.
   local process = assert(rex.exec({ "/bin/ps", "-ww", "-p", tostring(server.pid), "-o", "comm=" }))
   local binary = process.stdout:gsub("[\r\n]+$", "")
@@ -91,25 +91,25 @@ local function launch_title_listener(session, label)
     "--session",
     session,
     "--fail-fast",
-    root .. "/watch_titles.lua",
+    root .. "/watch_tabs.lua",
   }, { detach = true, stdout = false, stderr = false }))
 end
 
-local function start_title_sync(session)
+local function start_tab_listener(session)
   local label = titles.watcher_label(session)
-  local client = title_listener(session, label)
+  local client = tab_listener(session, label)
   if not client then
-    launch_title_listener(session, label)
+    launch_tab_listener(session, label)
     -- A launch may race another creation, or wait for the previous listener's lock.
     for _ = 1, 20 do
       local delay = assert(rex.exec({ "/bin/sleep", "0.1" }))
       assert(delay.ok, delay.stderr)
-      if title_listener(session, label) then
+      if tab_listener(session, label) then
         -- A newly registered listener schedules its own initial refresh.
         return
       end
     end
-    error("Breadcrumbs title listener did not register")
+    error("Breadcrumbs tab listener did not register")
   end
 
   -- The tab creation event may have arrived before its title record was saved.
@@ -217,7 +217,7 @@ rex.action({
       end
     end
     if linked then
-      local started, sync_error = pcall(start_title_sync, session)
+      local started, sync_error = pcall(start_tab_listener, session)
       if not started then
         created.title_sync_error = sync_error
       end
