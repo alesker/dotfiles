@@ -90,6 +90,19 @@ does not authorize dispatch.
   verification evidence. They report findings and whether changes are needed.
   They leave the checkout and Git state unchanged.
 
-Keep the leases for human inspection and manual pushes. Return the leases only
-when the user authorizes it. The coordinating chat may take remote actions only
-with explicit approval for the specific actions and destinations.
+Keep the leases for human inspection and manual pushes. The coordinating chat
+may take remote actions only with explicit approval for the specific actions
+and destinations.
+
+## Clean up the mission
+
+Clean up only when the user explicitly requests it.
+
+- Confirm workers have finished, their tools have stopped, and their reports
+  are collected.
+- Merge each mission branch into local `main` or `master`. Don't push.
+- Close the mission's worker panes and stop its receiver if it's still running.
+- Return clean Treehouse worktrees by lease ID. Keep any checkout with
+  uncommitted or unmerged work.
+- Delete only local mission branches verified as merged. Report anything
+  still open.
