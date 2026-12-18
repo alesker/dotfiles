@@ -85,18 +85,18 @@ run = "layout floating"
 
 # Float these windows everywhere
 [[on-window-detected]]
-check-further-callbacks = true
 if = """
 test %{app-bundle-id} = com.apple.systempreferences || \
 test %{app-bundle-id} = com.apple.finder || \
 test %{app-bundle-id} = com.culturedcode.ThingsMac || \
-test %{app-bundle-id} = com.1password.1password
+test %{app-bundle-id} = com.1password.1password || \
+test %{app-bundle-id} = anomaly.hex || \
+(test %{app-bundle-id} = com.superlogical.rex && test %{window-title} ~= "^Settings - ")
 """
 run = ["layout floating"]
 
 # Pin these apps to workspace 1
 [[on-window-detected]]
-check-further-callbacks = true
 if = """
 test %{app-bundle-id} = com.apple.iCal || \
 test %{app-bundle-id} = ru.keepcoder.Telegram
@@ -105,24 +105,21 @@ run = ["layout floating", "move-node-to-workspace 1"]
 
 # Pin these apps to workspace 2
 [[on-window-detected]]
-check-further-callbacks = true
 if = """
+test %{app-bundle-id} = com.superlogical.rex || \
 test %{app-bundle-id} = com.apple.dt.Xcode
 """
 run = ["layout tiling", "move-node-to-workspace 2"]
 
-# Float and expand Ghostty and Fork on this workspace as they use macOS native tabs, which confuses tiling
+# Float and expand Fork on this workspace as it uses macOS native tabs, which confuses tiling
 [[on-window-detected]]
-check-further-callbacks = true
 if = """
-test %{app-bundle-id} = com.mitchellh.ghostty || \
 test %{app-bundle-id} = com.DanPristupov.Fork
 """
 run = ["layout floating", "fullscreen", "move-node-to-workspace 2"]
 
 # Pin these apps to workspace 3
 [[on-window-detected]]
-check-further-callbacks = true
 if = """
 (test %{app-bundle-id} = com.apple.Safari && test %{window-title} ~= "^🕳️ .* — ") || \
 test %{app-bundle-id} = com.readdle.SparkDesktop.appstore || \
@@ -134,7 +131,6 @@ run = ["layout tiling", "move-node-to-workspace 3"]
 
 # Pin these apps to workspace 4
 [[on-window-detected]]
-check-further-callbacks = true
 if = """
 test %{app-bundle-id} = com.spotify.client || \
 test %{app-bundle-id} = tv.plex.desktop || \
