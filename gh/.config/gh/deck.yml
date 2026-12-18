@@ -1,0 +1,23 @@
+refreshInterval: 15s
+
+keybindings:
+  prs:
+    - key: ctrl+r
+      name: Review
+      command: >-
+        cmd=$(jq -cn --args '$ARGS.positional' --
+        env "PATH=$PATH" bash "$HOME/.config/gh/deck/review.sh" "{{.URL}}") &&
+        rex do smart_split -b "${REX_BLOCK:?Run gh deck inside Rex}"
+        "label=Review {{.RepoName}}#{{.PrNumber}}"
+        "cwd=$PWD" shell=none "command=$cmd"
+    - key: ctrl+f
+      name: Triage feedback
+      command: >-
+        cmd=$(jq -cn --args '$ARGS.positional' --
+        env "PATH=$PATH" bash "$HOME/.config/gh/deck/triage-feedback.sh" "{{.URL}}") &&
+        rex do smart_split -b "${REX_BLOCK:?Run gh deck inside Rex}"
+        "label=Triage {{.RepoName}}#{{.PrNumber}}"
+        "cwd=$PWD" shell=none "command=$cmd"
+    - key: ctrl+t
+      name: tuicr
+      command: tuicr pr "{{.URL}}"

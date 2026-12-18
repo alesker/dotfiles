@@ -96,7 +96,7 @@ Bundle other brewfiles depending on the machine (personal, work, etc.)
 #### Link configs packages with GNU Stow
 
 ```sh
-stow aerospace bat fzf gh ghostty gir htop karabiner lazygit mise nvim rex treehouse tuicr yazi zsh
+stow aerospace bat fzf gh ghostty git htop karabiner lazygit mise nvim rex treehouse tuicr yazi zsh
 ```
 
 #### Add .gitconfig linked with .gitconfig-dotfiles
@@ -119,7 +119,7 @@ mise install
 #### Install GitHub CLI extensions
 
 ```sh
-gh extension install dlvhdr/gh-dash
+gh extension install alesker/gh-deck
 ```
 
 #### Add local and organization-specific configurations
