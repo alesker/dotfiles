@@ -133,13 +133,19 @@ which is the assignment ID, until registration.
    assignments in `pending`. Thrall checks each pane's tab and assignment
    label, records its ID, and sets its normal worker label.
 
-- An OpenCode `agent` and `model` profile opens `opencode --session ID`.
-  Thrall validates the session's directory, agent, and model, and submits
-  the prompt through the OpenCode service once it records a running pane.
-- A `command` profile starts with the prompt as its last argument. The CLI
-  must accept a prompt in interactive mode. Complete any trust or auth
-  prompts in the worker pane. The receiver can accept a report before the
-  pane is registered.
+Each role in `~/.config/rex/thrall.lua` must set `harness`:
+
+- `"opencode"` opens `opencode --session ID`. Thrall validates the session's
+  directory, agent, and model, and submits the prompt through the OpenCode
+  service once it records a running pane.
+- `"claude"` uses `agent` for `--agent`, `model.id` for `--model`, and
+  `model.variant` for `--effort` when set. Optional `flags` are extra arguments,
+  one per list entry.
+- `"command"` runs the executable and arguments listed in `command`.
+
+Claude and custom `command` profiles receive the prompt as the last argument
+and run in interactive mode. Complete any trust or auth prompts in the worker
+pane. The receiver can accept a report before the pane is registered.
 
 ### Wait for reports
 
@@ -186,7 +192,7 @@ even when Rex did not confirm the pane.
   inspect the worker tab before issuing another split. Register the pane
   you already opened via `launched_panes`, with its assignment ID as its
   label. Pass `false` only if you confirmed that Rex did not create a pane.
-  If a `command` pane was created but you confirmed the CLI never started,
+  If you confirm that the CLI never started in a Claude or custom-command pane,
   use a new assignment ID for a fresh launch. If the command may have run,
   keep waiting by assignment ID. For an OpenCode pane that exited before
   registration, recover the saved session as described below.
@@ -205,7 +211,7 @@ even when Rex did not confirm the pane.
   `recover_panes: {"ID": "BLOCK_ID"}`. The coordinator verifies the executable
   and session before recording the pane and submitting the original prompt ID.
   It processes these recoveries before opening panes for new tasks in the batch.
-- **Unconfirmed `command` pane from Thrall:** Inspect the worker tab before
+- **Unconfirmed Claude or custom-command pane:** Inspect the worker tab before
   dispatching a replacement. Keep any uncertain assignment in `pending` by
   ID. An exact retry watches a recorded pane without sending input again.
 
@@ -220,11 +226,12 @@ separately by ID.
 For revisions, re-review, or work resumed after a `blocked` report, use a new
 assignment ID. Once the last assignment on the pane has reported and its tools
 have stopped, pass its `assignment_id` as `previous_assignment_id` to reuse the
-running pane and checkouts. For `command` profiles, also confirm the pane is at
-an empty prompt in the assigned checkout. If the pane is gone, use a new pane
-after confirming that the previous work and tools stopped. For OpenCode you can
-include the original `session_id` to reopen that chat. Older assignments that
-started in the invoking tab can still reuse or recover panes there.
+running pane and checkouts. For Claude and custom `command` profiles, also
+confirm the pane is at an empty prompt in the assigned checkout. If the pane is
+gone, use a new pane after confirming that the previous work and tools stopped.
+For OpenCode you can include the original `session_id` to reopen that chat.
+Older assignments that started in the invoking tab can still reuse or recover
+panes there.
 
 After collecting the results and finishing the mission, call the same script
 with `{"label":"LABEL","finish":true}` and the original pane. This stops the

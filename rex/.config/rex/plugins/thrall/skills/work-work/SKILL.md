@@ -57,8 +57,9 @@ does not authorize dispatch.
 4. Wait for the worker reports through Rex. Tell the user which pane needs
    input when Rex reports a persistent permission request or question. Verify
    each report before dispatching tasks it unblocks. Keep watching the other
-   workers and leave their TUIs open for follow-ups. A timeout or pane exit does
-   not establish that the assignment or its tools have stopped.
+   workers and leave their TUIs open for follow-ups until the user requests
+   [mission cleanup](#wrap-up-the-mission). A timeout or pane exit does not
+   establish that the assignment or its tools have stopped.
 5. Inspect the diff and check results before handoff. Give dependent tasks their
    inputs when ready. Report each checkout, its branch, any local commit SHAs,
    and the verification results. The user reviews and pushes the work. Use the
@@ -86,23 +87,25 @@ does not authorize dispatch.
   arranges the required independent review after all writers stop. The writers
   leave that review to the coordinator. If repository instructions require an
   additional review within a worker, account for it before dispatch.
-- Reviewers read the entire change, including untracked files, and check the
-  verification evidence. They report findings and whether changes are needed.
-  They leave the checkout and Git state unchanged.
+- Workers using `review` read the entire change, including untracked files,
+  and check the verification evidence. They report findings and whether
+  changes are needed. They leave the checkout and Git state unchanged.
 
 Keep the leases for human inspection and manual pushes. The coordinating chat
 may take remote actions only with explicit approval for the specific actions
 and destinations.
 
-## Clean up the mission
+## Wrap up the mission
 
-Clean up only when the user explicitly requests it.
+For a general request to wrap up, complete the handoff in step 5. Run the
+following steps only for missions the user explicitly selects for cleanup:
 
 - Confirm workers have finished, their tools have stopped, and their reports
   are collected.
-- Merge each mission branch into local `main` or `master`. Don't push.
+- Merge a mission branch only when the user explicitly approves the merge and
+  its local target branch. Don't push.
 - Close the mission's worker panes and stop its receiver if it's still running.
 - Return clean Treehouse worktrees by lease ID. Keep any checkout with
   uncommitted or unmerged work.
-- Delete only local mission branches verified as merged. Report anything
-  still open.
+- Delete a local mission branch only when the user explicitly approves its
+  deletion and you have verified that it is merged. Report anything still open.

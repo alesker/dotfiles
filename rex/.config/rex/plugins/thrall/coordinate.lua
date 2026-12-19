@@ -83,10 +83,10 @@ local function observe_blocked(block, record)
     if pending[block] ~= worker or worker.report_only or collect_report(worker) then
       return
     end
-    local pane = rex.block(block)
-    local status = pane and pane:program_status({})
+    local status, err =
+      rex.block.call("com.superlogical.terminal", "program_status", { block_id = block })
     if not status then
-      reconcile(worker, "Cannot read the worker pane's status")
+      reconcile(worker, err)
       return
     end
     for _, current in ipairs(status.records) do
@@ -116,16 +116,13 @@ local function snapshot(worker)
     reconcile(worker, reason)
     return
   end
-  local pane, err = rex.block(block)
-  local process, process_error
-  if pane then
-    process, process_error = pane:process({})
-  end
+  local process, err = rex.block.call("com.superlogical.terminal", "process", { block_id = block })
   if not process or process.last_exit then
-    reconcile(worker, err or process_error or "Worker process exited without reporting")
+    reconcile(worker, err or "Worker process exited without reporting")
     return
   end
-  local status, status_error = pane:program_status({})
+  local status, status_error =
+    rex.block.call("com.superlogical.terminal", "program_status", { block_id = block })
   if not status then
     reconcile(worker, status_error)
     return
@@ -324,8 +321,8 @@ local function verify_pane(block, window_id, launch)
     verify_unique_launch_label(launch.assignment_id, block)
     return nil, info.window_id
   end
-  local pane = assert(rex.block(block))
-  local process = assert(pane:process({}))
+  local process =
+    assert(rex.block.call("com.superlogical.terminal", "process", { block_id = block }))
   assert(process.child and not process.last_exit, "Worker process is no longer running: " .. block)
   return process.child, info.window_id
 end
@@ -442,6 +439,44 @@ local function executable(name)
   local path = handoff.run({ "sh", "-c", 'command -v "$1"', "sh", name }):gsub("\n$", "")
   assert(path:sub(1, 1) == "/", "Use an executable on PATH or an absolute path: " .. name)
   return path
+end
+
+local function append_arguments(cli, values, field)
+  local message = "Set " .. field .. " to a list of strings"
+  assert(type(values) == "table", message)
+  -- Count all keys because # and ipairs can miss gaps and named arguments.
+  local count = 0
+  for _ in pairs(values) do
+    count = count + 1
+  end
+  for i = 1, count do
+    local value = values[i]
+    assert(type(value) == "string", message)
+    cli[#cli + 1] = value
+  end
+end
+
+local function claude_command(profile, role)
+  local agent, model = profile.agent, profile.model
+  assert(type(agent) == "string" and agent ~= "", "Set a Claude agent for " .. role)
+  assert(
+    type(model) == "table" and type(model.id) == "string" and model.id ~= "",
+    "Set model.id for " .. role
+  )
+  local cli = { "claude", "--agent", agent, "--model", model.id }
+  if model.variant ~= nil then
+    assert(
+      type(model.variant) == "string",
+      "Set model.variant to a Claude effort level for " .. role
+    )
+    cli[#cli + 1] = "--effort"
+    cli[#cli + 1] = model.variant
+  end
+  if profile.flags ~= nil then
+    append_arguments(cli, profile.flags, role .. ".flags")
+  end
+  cli[#cli + 1] = "--"
+  return cli
 end
 
 local function opencode_api(binary, method, path, body)
@@ -633,17 +668,26 @@ local function dispatch(task, profiles)
       assert(same_checkouts(previous.checkouts, task.checkouts), "Worker checkouts have changed")
     end
     profile = assert(profiles[task.role], "Unknown worker role: " .. task.role)
-    if profile.command then
-      assert(
-        type(profile.command) == "table" and type(profile.command[1]) == "string",
-        "Set command to an argv list for " .. task.role
-      )
-      cli = { unpack(profile.command) }
-      cli[1] = executable(cli[1])
-      assert(not task.session_id, "A command profile cannot attach to an OpenCode session")
-    else
+    local harness = profile.harness
+    assert(
+      profile.command == nil or harness == "command",
+      'Set harness = "command" to use a custom command for ' .. task.role
+    )
+    if harness == "command" then
+      cli = {}
+      append_arguments(cli, profile.command, task.role .. ".command")
+      assert(cli[1] and cli[1] ~= "", "Set command[1] to an executable for " .. task.role)
+    elseif harness == "claude" then
+      cli = claude_command(profile, task.role)
+    elseif harness == "opencode" then
       opencode = executable(os.getenv("WORKER_OPENCODE") or "opencode")
       session = (worker and worker.session_id) or task.session_id
+    else
+      error("Set harness to opencode, claude, or command for " .. task.role)
+    end
+    if cli then
+      cli[1] = executable(cli[1])
+      assert(not task.session_id, "Only an OpenCode profile can attach to an OpenCode session")
     end
   end
   local directory = task.checkouts[1].path
@@ -815,12 +859,28 @@ local function dispatch(task, profiles)
   end
 
   if previous then
-    local submitted, err = pcall(
-      handoff.run,
-      { "rex", "--autostart=false", "send", "--submit", "-b", block },
-      { stdin = prompt }
-    )
-    if not submitted then
+    local target = {
+      session_id = rex.session_id,
+      block_id = block,
+      event = { type = "paste", payload = { text = prompt } },
+    }
+    local result, err = rex.call("block.event", target)
+    if result then
+      target.event = {
+        type = "key",
+        payload = {
+          key = "enter",
+          mods = "",
+          consumed_mods = "",
+          text = "",
+          unshifted_codepoint = 0,
+          composing = false,
+          action = "press",
+        },
+      }
+      result, err = rex.call("block.event", target)
+    end
+    if not result then
       existing.submission_error = err
       return
     end
