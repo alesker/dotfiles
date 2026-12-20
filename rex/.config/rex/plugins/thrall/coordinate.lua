@@ -4,7 +4,6 @@ local handoff = dofile(root .. "/handoff.lua")
 local args = rex.args
 local state = handoff.state_dir(args.label)
 local anchor = assert(rex.block_id, "Run Thrall against the invoking pane")
-local home = os.getenv("HOME")
 local pending, timers = {}, {}
 local receiver, stopping
 
@@ -209,6 +208,8 @@ end
 if not next(args.pending or {}) and not (args.tasks and #args.tasks > 0) then
   return
 end
+
+local roles = args.tasks and dofile(root .. "/roles.lua")
 
 local function start_receiver()
   local client = handoff.receiver(args.label)
@@ -416,7 +417,7 @@ local function prompt_for(assignment)
     .. " --arg assignment_id "
     .. quote(assignment.id)
   return table.concat({
-    "Thrall assignment " .. assignment.id,
+    "Rex assignment " .. assignment.id,
     "",
     assignment.text,
     "",
@@ -427,10 +428,10 @@ local function prompt_for(assignment)
     "",
     "```sh",
     "jq -Rs " .. report_args .. " --arg status STATUS \\",
-    "  '{label:$label,assignment_id:$assignment_id,status:$status,text:.}' <<'THRALL_REPORT' | \\",
+    "  '{label:$label,assignment_id:$assignment_id,status:$status,text:.}' <<'WORKER_REPORT' | \\",
     "  rex --autostart=false do " .. target .. " --args -",
     "REPLACE THIS LINE WITH YOUR REPORT",
-    "THRALL_REPORT",
+    "WORKER_REPORT",
     "```",
   }, "\n")
 end
@@ -456,24 +457,24 @@ local function append_arguments(cli, values, field)
   end
 end
 
-local function claude_command(profile, role)
-  local agent, model = profile.agent, profile.model
-  assert(type(agent) == "string" and agent ~= "", "Set a Claude agent for " .. role)
+local function claude_command(role, id)
+  local agent, model = role.agent, role.model
+  assert(type(agent) == "string" and agent ~= "", "Set a Claude Code agent for " .. id)
   assert(
     type(model) == "table" and type(model.id) == "string" and model.id ~= "",
-    "Set model.id for " .. role
+    "Set model.id for " .. id
   )
   local cli = { "claude", "--agent", agent, "--model", model.id }
   if model.variant ~= nil then
     assert(
       type(model.variant) == "string",
-      "Set model.variant to a Claude effort level for " .. role
+      "Set model.variant to a Claude Code effort level for " .. id
     )
     cli[#cli + 1] = "--effort"
     cli[#cli + 1] = model.variant
   end
-  if profile.flags ~= nil then
-    append_arguments(cli, profile.flags, role .. ".flags")
+  if role.flags ~= nil then
+    append_arguments(cli, role.flags, id .. ".flags")
   end
   cli[#cli + 1] = "--"
   return cli
@@ -573,7 +574,8 @@ local function reconcile_launch(worker, reason)
   reconcile(worker, reason)
 end
 
-local function dispatch(task, profiles)
+local function dispatch(task)
+  local role_id = task.role
   local assignment = task.assignment
   local path = assignment_dir(assignment.id)
   local checksum = handoff.run({ "/usr/bin/shasum", "-a", "256" }, {
@@ -632,7 +634,7 @@ local function dispatch(task, profiles)
       "Previous assignment is not recorded for this mission"
     )
     assert(previous.block_id, "Previous assignment has no recorded pane")
-    assert(previous.role == task.role, "Worker profile has changed; use a new pane")
+    assert(previous.role == role_id, "Worker role has changed; use a new pane")
     assert(
       not task.session_id or task.session_id == previous.session_id,
       "OpenCode session does not match the saved worker"
@@ -659,40 +661,40 @@ local function dispatch(task, profiles)
     return
   end
 
-  local profile, opencode, session
+  local role, opencode, session
   -- Register a command that has already started using its saved launch record.
   local cli = registering and existing.command or nil
   if not cli then
+    role = assert(roles[role_id], "Unknown role: " .. tostring(role_id))
     verify_checkouts(task.checkouts)
     if previous then
       assert(same_checkouts(previous.checkouts, task.checkouts), "Worker checkouts have changed")
     end
-    profile = assert(profiles[task.role], "Unknown worker role: " .. task.role)
-    local harness = profile.harness
+    local harness = role.harness
     assert(
-      profile.command == nil or harness == "command",
-      'Set harness = "command" to use a custom command for ' .. task.role
+      role.command == nil or harness == "command",
+      'Set harness = "command" to use a custom command for ' .. role_id
     )
     if harness == "command" then
       cli = {}
-      append_arguments(cli, profile.command, task.role .. ".command")
-      assert(cli[1] and cli[1] ~= "", "Set command[1] to an executable for " .. task.role)
+      append_arguments(cli, role.command, role_id .. ".command")
+      assert(cli[1] and cli[1] ~= "", "Set command[1] to an executable for " .. role_id)
     elseif harness == "claude" then
-      cli = claude_command(profile, task.role)
+      cli = claude_command(role, role_id)
     elseif harness == "opencode" then
       opencode = executable(os.getenv("WORKER_OPENCODE") or "opencode")
       session = (worker and worker.session_id) or task.session_id
     else
-      error("Set harness to opencode, claude, or command for " .. task.role)
+      error("Set harness to opencode, claude, or command for " .. role_id)
     end
     if cli then
       cli[1] = executable(cli[1])
-      assert(not task.session_id, "Only an OpenCode profile can attach to an OpenCode session")
+      assert(not task.session_id, "Only an OpenCode role can attach to an OpenCode session")
     end
   end
   local directory = task.checkouts[1].path
   if worker then
-    assert(same_command(worker.command, cli), "Worker profile has changed; use a new pane")
+    assert(same_command(worker.command, cli), "Worker command has changed; use a new pane")
   end
   local window_id
   if block then
@@ -728,7 +730,7 @@ local function dispatch(task, profiles)
       error(
         "Rex did not confirm the worker tab opened by "
           .. worker_tab.opening_assignment_id
-          .. "; inspect the session and pass recover_worker_tab"
+          .. "; inspect the Rex session and pass recover_worker_tab"
       )
     end
     window_id = current_worker_tab()
@@ -739,36 +741,36 @@ local function dispatch(task, profiles)
     "Pass a nonempty assignment prompt"
   )
   local prompt = prompt_for(assignment)
+  local label = task.name .. " / " .. role_id:gsub("^%l", string.upper)
   if opencode then
     local info
     if session then
       info = opencode_api(opencode, "get", "/api/session/" .. session)
     else
       info = opencode_api(opencode, "post", "/api/session", {
-        title = args.label .. " / " .. task.name .. " / " .. task.role,
+        title = args.label .. " / " .. label,
         location = { directory = directory },
-        agent = profile.agent,
-        model = profile.model,
+        agent = role.agent,
+        model = role.model,
       })
     end
     session = assert(info.id)
     assert(info.location.directory == directory, "OpenCode directory changed for " .. session)
     local model = info.model
     assert(
-      info.agent == profile.agent
-        and model.providerID == profile.model.providerID
-        and model.id == profile.model.id
-        and (profile.model.variant == nil or model.variant == profile.model.variant),
-      "OpenCode agent or model does not match the " .. task.role .. " profile for " .. session
+      info.agent == role.agent
+        and model.providerID == role.model.providerID
+        and model.id == role.model.id
+        and (role.model.variant == nil or model.variant == role.model.variant),
+      "OpenCode agent or model does not match role " .. role_id .. " for " .. session
     )
   end
 
-  local label = task.name .. " / " .. task.role
   if not existing then
     existing = {
       task = task.name,
       task_digest = digest,
-      role = task.role,
+      role = role_id,
       assignment_id = assignment.id,
       block_id = block,
       -- nil identifies older assignments that opened in the coordinator tab.
@@ -891,19 +893,18 @@ local function dispatch(task, profiles)
 end
 
 if args.tasks then
-  local profiles = dofile(home .. "/.config/rex/thrall.lua").roles
   local recoveries = args.recover_panes or {}
   if next(recoveries) then
     -- Bind a recovered tab before new tasks can open a replacement.
     for _, task in ipairs(args.tasks) do
       if recoveries[task.assignment.id] ~= nil then
-        dispatch(task, profiles)
+        dispatch(task)
       end
     end
   end
   for _, task in ipairs(args.tasks) do
     if recoveries[task.assignment.id] == nil then
-      dispatch(task, profiles)
+      dispatch(task)
     end
   end
 end

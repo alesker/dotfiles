@@ -1,12 +1,13 @@
 ---
 name: work-work
-description: Coordinate implementation, research, or review from this chat using worker panes in a shared companion Rex tab.
+description: Coordinate workers in a shared Rex tab from the current agent session. Select roles by their configured descriptions.
 ---
 
 # Work Work
 
-Coordinate from this chat. A worker already assigned a Rex task follows its
-assignment. Respect the user's authorization and the invoking agent's permissions.
+Coordinate from the current agent session. If you are a worker, follow your
+Rex assignment. Respect the user's authorization and the invoking agent's
+permissions.
 
 When the task is clear and you can dispatch workers, say **“Zug-zug.”** once per
 user assignment and continue. Ask any blocking questions first. Skip the
@@ -15,11 +16,25 @@ acting as an assigned worker. Use normal technical language in later updates.
 
 ## Plan the work
 
-Show **outcome → tasks → suggested subtasks**. Give each task a distinct
-deliverable, acceptance checks, write paths, and prerequisites. Make separate
-tasks for work that can be implemented independently, even when the tasks share
-a repository, inputs, or one review. Agree on the shared contract up front,
-give each shared file one owner, and name who combines the results.
+Load the bundled `rex` skill, or read `rex skill show`. Before planning,
+[discover the available roles](references/warchief.md#choose-workers).
+Select a role for each task based on its description. If none fits, report the
+gap and hold that task.
+
+As coordinator, gather only the context needed to scope the mission. When
+research is a deliverable or informs a mission decision, [assign it to a
+separate worker](references/warchief.md#research-and-decisions). Leave focused
+questions about how to implement an agreed change with the assigned worker.
+
+Show **outcome → tasks → suggested subtasks**. Define what would prove the
+mission succeeded and what must stay intact. Record the original baseline
+before work begins when measuring change or checking for regressions.
+
+Make separate tasks for work that can proceed independently, even when tasks
+share a repository, inputs, or one review. Give each task a deliverable,
+acceptance checks, write paths, and prerequisites. Agree on the shared contract
+up front, give each shared file one owner, and name who combines the results.
+Decide [which checks need the combined result](references/warchief.md#verification-scope).
 
 Start **one worker per ready task**. Batch large sets of ready tasks and dispatch
 every task in a batch before waiting. Independent workers can share a checkout
@@ -27,46 +42,48 @@ only with disjoint write paths (including build and test outputs), stable shared
 inputs, and no staging, commits, or other Git state changes while they run.
 Serialize work with overlapping writes or Git state changes, or use separate
 explicitly selected checkouts. Each worker handles or delegates its subtasks
-without opening more Rex panes. Start a shared review after all contributing
-workers and their tools stop, and give the reviewer their results and checks.
+without opening more Rex panes.
 
-In Plan or read-only mode, say **“No Rex workers will start in this mode.”**
-Show the proposed split and any open decisions. A plan or status request alone
-does not authorize dispatch.
+When coordinating in Plan or read-only mode, say
+**“No Rex workers will start in this mode.”** Show the proposed split and
+any open decisions. A plan or status request alone does not authorize dispatch.
 
 ## Coordinate from the invoking tab
 
-1. Load the bundled `rex` skill, or read `rex skill show`. Identify the invoking
-   pane and keep its full ID as the target for orchestration and reports.
-   If this chat is outside Rex and no target was named, ask which existing tab to use.
+1. Identify the invoking Rex pane and keep its full ID as the target for
+   orchestration and reports. If the coordinator runs outside Rex and no
+   target was named, ask which existing Rex tab to use.
 2. Choose one unique mission label. By default, lease one Treehouse checkout
    per assigned repository under that label. Use `mission/$label` for writable
    leases; read-only leases can stay detached. Honor explicitly selected
-   checkouts and reuse the recorded paths for revisions and review. See the
-   [checkout commands](references/coordinator.md#checkouts).
-3. Use the implementation profile in `~/.config/rex/thrall.lua`, or the
-   review profile when the user asks for an independent reviewer. Prepare the
-   assignments and IDs before opening panes. The [dispatch recipe](references/coordinator.md#workers)
-   starts the mission receiver, opens the first worker in a shared tab next
-   to this chat, and prepares any additional launches. Use the Rex skill to
-   arrange and launch those workers in the shared tab without taking focus.
+   checkouts and reuse the recorded paths for revisions and verification. See
+   the [checkout commands](references/warchief.md#checkouts).
+3. Record the selected role and a stable assignment ID for each task before
+   opening panes. The [dispatch recipe](references/warchief.md#workers) starts
+   the mission receiver, opens the first worker in a shared Rex tab next to
+   the invoking tab, and prepares any additional launches. Use the Rex skill
+   to arrange and launch those workers in the shared tab without taking focus.
    Inspect an existing layout once per batch and choose the splits together.
    Recheck each worker's checkout before its split, and pass the new pane IDs
-   back to Thrall before waiting for reports.
-   Record the tab, pane, and assignment IDs in this chat.
+   back to the coordinator script before waiting for reports.
+   Record the tab, pane, and assignment IDs in the coordinator's session.
 4. Wait for the worker reports through Rex. Tell the user which pane needs
-   input when Rex reports a persistent permission request or question. Verify
-   each report before dispatching tasks it unblocks. Keep watching the other
-   workers and leave their TUIs open for follow-ups until the user requests
+   input when Rex reports a persistent permission request or question. Check
+   each report against the assignment before starting dependent tasks.
+   [Handle verification verdicts](references/warchief.md#verification-verdicts)
+   before accepting the combined result. Keep watching the other workers.
+   Leave worker panes and agent sessions open for follow-ups until the user requests
    [mission cleanup](#wrap-up-the-mission). A timeout or pane exit does not
    establish that the assignment or its tools have stopped.
-5. Inspect the diff and check results before handoff. Give dependent tasks their
-   inputs when ready. Report each checkout, its branch, any local commit SHAs,
-   and the verification results. The user reviews and pushes the work. Use the
-   same recorded checkout for any revisions the user requests. Stop the
+5. Confirm the final deliverables match the verification evidence. Report each
+   checkout, its branch, any local commit SHAs, the results against the original
+   criteria, and any remaining gaps. The user reviews and pushes the work.
+   Use the same recorded checkout for any revisions the user requests. Stop the
    mission receiver when the reports are collected and the work is finished.
 
-## Include in every worker assignment
+## Include in worker assignments
+
+Give every worker these instructions and the guidance that applies to its task.
 
 - State the outcome, task, allowed checkouts and write paths, subtasks, and
   checks. Include the mission label, source repository, checkout path, lease ID,
@@ -74,28 +91,75 @@ does not authorize dispatch.
   Ask for the deliverable or its paths, any authorized commit SHAs, and the
   commands and results of applicable checks after the final edits. Report
   blockers explicitly.
-- Follow repository instructions. Native subagents inherit the same authority
-  and write limits. Work locally in the assigned checkouts. When sharing a
+- Follow repository instructions. Delegate independent subtasks to native
+  subagents when useful. Keep them within your authority and write limits.
+  Wait for their results. Work locally in the assigned checkouts. When sharing a
   checkout in parallel, keep all writes inside the assigned paths and leave Git
   state unchanged. Do not start Rex workers, acquire or return worktrees, switch
   task branches, discard work, install software or dependencies, or publish
-   anything. Commit only with explicit authorization. Finish or stop tools using
-   the checkouts before running the assignment's Rex report command. Send one
-   report and wait for its receipt before ending the turn.
-- When one independent review covers several writers, tell the writers to
-  verify their own changes and hand them back ready for review. The coordinator
-  arranges the required independent review after all writers stop. The writers
-  leave that review to the coordinator. If repository instructions require an
-  additional review within a worker, account for it before dispatch.
-- Workers using `review` read the entire change, including untracked files,
-  and check the verification evidence. They report findings and whether
-  changes are needed. They leave the checkout and Git state unchanged.
+  anything. Commit only with explicit authorization. Finish or stop tools using
+  the checkouts before running the assignment's Rex report command. Send one
+  report and wait for its receipt before ending the turn.
 
-Keep the leases for human inspection and manual pushes. The coordinating chat
-may take remote actions only with explicit approval for the specific actions
-and destinations.
+### Technical research
+
+Use the `technical-research` skill. Cite sources, compare viable alternatives
+against the assigned criteria, and explain the trade-offs and uncertainties.
+Return your findings and recommendation in the Rex report. Leave files and
+Git state unchanged. Do not implement the recommendation.
+
+### Implementing a change
+
+Inspect the relevant code and follow existing patterns. For focused technical
+research within scope, such as an API's authentication requirements or rate
+limits, ask a native general-purpose subagent to use the `technical-research`
+skill and return its findings without making changes. If the findings
+invalidate an agreed decision or require a change in scope, stop the affected
+work and report `blocked` with the evidence and the decision needed.
+
+### Producing or revising a deliverable
+
+Check your deliverable against the assigned criteria after each meaningful
+revision. Run inexpensive checks first.
+
+For substantive work, invoke the `outcome-verifier` subagent to independently
+assess your deliverable. Give it the objective, constraints, baseline, current
+result, and checks. Identify checks deferred to the combined result so the
+subagent can stay within its assigned scope.
+
+In each assessment request and your final report, briefly summarize prior
+attempts, findings, and the best result so far.
+
+Resolve failed checks locally. Correct regressions first. For each unmet
+criterion, choose a feasible correction or check within scope and explain
+what evidence supports it. Compare each revision with the best previous
+result. A failed attempt can still rule out a plausible cause. If progress
+stalls, continue only when new evidence supports a materially different
+approach.
+
+After `REVISE`, make the correction or run the missing check and request
+reassessment. If `outcome-verifier` returns `BLOCKED` or you cannot justify
+a feasible next step for an unmet criterion, report `blocked`. Include the
+gaps, attempts, best result, and what would unblock progress.
+
+Report `completed` once the evidence shows all assigned criteria are met
+and any required `outcome-verifier` assessment returns `PASS` on the final
+revision. Never relax a criterion to pass or keep revising for optional
+improvements.
+
+### Independent assessment
+
+Independently assess the assigned result against the original criteria and
+baseline. Leave files and Git state unchanged. Use relevant skills and delegate
+code review to `review` when needed. Return one
+[verdict with evidence](references/warchief.md#verification-verdicts) to the
+coordinator. Leave corrections to the original contributors.
 
 ## Wrap up the mission
+
+Keep the leases for human inspection and manual pushes. The coordinator may
+take remote actions only with explicit approval for the specific actions and
+destinations.
 
 For a general request to wrap up, complete the handoff in step 5. Run the
 following steps only for missions the user explicitly selects for cleanup:

@@ -4,7 +4,7 @@ Rex config for organized tabs and parallel work.
 
 ## Features
 
-- Run AI workers in a shared tab and get their reports in your chat
+- Run AI workers in a shared Rex tab and receive reports in your agent session
   - [`Thrall`](#thrall), [`Work Work`](plugins/thrall/skills/work-work/SKILL.md)
 - Group nested tabs under their parents and keep their titles in sync
   - [`Breadcrumbs`](plugins/breadcrumbs)
@@ -17,10 +17,10 @@ Rex config for organized tabs and parallel work.
 
 ## Thrall
 
-Configure the `implementation` and `review` workers in [thrall.lua](thrall.lua).
-Each role must set `harness`. Use `"opencode"` or `"claude"` with `agent` and
-`model`. For another interactive CLI, use a profile such as
-`{ harness = "command", command = { "codex" } }`.
+Define worker roles under `units` in [thrall.lua](thrall.lua). The coordinator
+selects roles by `description`. List them with `rex do thrall_units --json`.
+Set `harness` to `"opencode"` or `"claude"` with `agent` and `model`, or use
+`harness = "command"` with `command = { "codex" }` for another interactive CLI.
 
 With `git`, `jq`, and `treehouse` on your `PATH`, install the Rex and Work Work skills:
 

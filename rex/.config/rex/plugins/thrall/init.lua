@@ -8,6 +8,22 @@ local function test_path(...)
 end
 
 rex.action({
+  name = "thrall_units",
+  title = "Thrall: List roles",
+  args = {},
+  run = function()
+    local roles = {}
+    for id, role in pairs(dofile(root .. "/roles.lua")) do
+      roles[#roles + 1] = { id = id, description = role.description }
+    end
+    table.sort(roles, function(a, b)
+      return a.id < b.id
+    end)
+    return roles
+  end,
+})
+
+rex.action({
   name = "thrall_skill_setup",
   title = "Thrall: Install Work Work skill",
   args = {},
