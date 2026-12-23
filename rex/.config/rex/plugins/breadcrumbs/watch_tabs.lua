@@ -5,6 +5,7 @@ local session = assert(rex.session_id, "Run the Breadcrumbs tab listener in a Re
 local expected_labels = {}
 local recovered_labels = {}
 local observed_trails = {}
+local released_labels = {}
 local focused_windows = {}
 local automatic_windows = {}
 local unreadable_record = {}
@@ -150,7 +151,7 @@ local function refresh_tabs()
     local owned = window.label == record.label
       or window.label == record.pending_label
       or (recovery and window.label == recovery.label)
-    if expected_labels[id] or not owned then
+    if not record.title_released and (expected_labels[id] or not owned) then
       return record
     end
     if record.pending_label and (not recovery or record.pending_label ~= recovery.label) then
@@ -159,7 +160,7 @@ local function refresh_tabs()
       recovered_labels[id] = recovery
     end
 
-    local label = record.manual_label
+    local label = not record.title_released and record.manual_label
     local trail = label and titles.saved_trail(record, label)
     local changed_parent
     if not label then
@@ -178,12 +179,17 @@ local function refresh_tabs()
       end
       changed_parent = not titles.same_trail(record.parent_trail, parent_trail)
       record.parent_trail = parent_trail
-      local command_name = record.command_block_id
-        and record.command_block_id == window.focused_block_id
-        and record.command_name
-      local suffix = record.suffix
-        or titles.program_suffix(session, window, process_names, command_name)
+      local suffix = titles.suffix(session, window, record, process_names)
       trail = titles.extend_trail(parent_trail, suffix)
+      if record.title_released then
+        -- Descendants still inherit the breadcrumb trail.
+        if changed_parent or not titles.same_trail(record.trail, trail) then
+          record.trail = trail
+          titles.save(session, id, record)
+        end
+        observed_trails[id] = trail
+        return record
+      end
       local _, current_tag = titles.split_label(window.label)
       label = titles.label(parent_trail, suffix, record.indentation, current_tag)
       if label ~= window.label then
@@ -251,6 +257,11 @@ local function refresh_tabs()
       observed_trails[id] = nil
     end
   end
+  for id in pairs(released_labels) do
+    if not windows[id] and not referenced_parents[id] then
+      released_labels[id] = nil
+    end
+  end
 end
 
 local scheduled = false
@@ -263,6 +274,56 @@ local function schedule_refresh()
     scheduled = false
     refresh_tabs()
   end)
+end
+
+local function window_title(args)
+  local window_id = args.window_id
+  local view = assert(rex.session.view({ session_id = session }))
+  if not args.owner then
+    return { title = titles.resolve_title(window_id, view, args.max_length, observed_trails) }
+  end
+  local window = titles.find_window(view.windows, window_id)
+  if not window and args.owner == "manual" then
+    -- The owner may acknowledge a manual rename just after the tab closes.
+    local label = released_labels[window_id]
+    if not label then
+      return {}
+    end
+    window = { window_id = window_id, label = label }
+  end
+  assert(window, "Tab is no longer in this Rex session")
+  local record = read_record(window_id)
+  assert(record and record ~= unreadable_record, "Tab is not linked by Breadcrumbs: " .. window_id)
+  if args.owner == "manual" then
+    if record.title_released then
+      record.title_released = nil
+      record.manual_label = window.label
+      record.trail = (args.keep_trail and record.trail) or titles.saved_trail(record, window.label)
+      record.label = window.label
+      titles.save(session, window_id, record)
+      released_labels[window_id] = nil
+      observed_trails[window_id] = titles.parent_trail(session, window, nil, record)
+      schedule_refresh()
+    end
+    return {}
+  end
+  assert(args.owner == "external", "Use an external or manual owner")
+  if record.title_released then
+    return { label = record.label }
+  end
+  local trail = titles.saved_trail(record, window.label)
+  local recovery = recovered_labels[window_id]
+  trail = trail or (recovery and window.label == recovery.label and recovery.trail)
+  if record.manual_label or not trail then
+    return {}
+  end
+  record.title_released = true
+  record.label = window.label
+  record.trail = trail
+  record.pending_label, record.pending_trail = nil, nil
+  titles.save(session, window_id, record)
+  schedule_refresh()
+  return { label = record.label }
 end
 
 rex.on("session_view_changed", schedule_refresh)
@@ -294,6 +355,10 @@ rex.on("window_label_changed", function(_, event)
   if record == unreadable_record then
     return
   end
+  if record and record.title_released then
+    released_labels[id] = event.label
+    return
+  end
   local generated = expected or recovered or (record and record.pending_label == event.label)
   if record and not generated then
     -- A rename can land after the refresh's snapshot but before its write.
@@ -319,9 +384,16 @@ rex.on("window_closed", function(_, event)
 end)
 rex.on("client_perform_requested", function(_, event)
   local reply = { call_id = event.call_id }
-  if event.action == titles.refresh_action and event.session_id == session then
+  if event.session_id == session and event.action == titles.refresh_action then
     schedule_refresh()
     reply.result = {}
+  elseif event.session_id == session and event.action == titles.window_title_action then
+    local ok, result = pcall(window_title, event.args)
+    if ok then
+      reply.result = result
+    else
+      reply.error = { code = "refused", message = tostring(result) }
+    end
   else
     reply.error = { code = "refused", message = "Unknown Breadcrumbs listener request" }
   end

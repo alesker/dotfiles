@@ -144,9 +144,10 @@ coordinator="$HOME/.config/rex/plugins/thrall/coordinate.lua"
 rex --autostart=false do -b "$invoking_block" --for 10m --fail-fast "$coordinator" --args "$batch"
 ```
 
-The script opens the first worker in a `↳ Parent tab · workers` tab next to the
-invoking tab without taking focus. If that tab closes, the next new worker
-opens a replacement. Keep both tabs in the same Rex session.
+The script opens the first worker in a `↳ Parent tab · workers [1]` tab next to
+the invoking tab without taking focus. The count shows open tiled panes,
+including idle workers. If the tab closes, the next new worker opens a
+replacement. Keep both tabs in the same Rex session.
 
 For each additional new pane, the script emits a `launch_worker` event and returns
 after preparing the batch. Each event carries `worker.assignment_id`,
@@ -257,8 +258,8 @@ Omit `tasks` to wait without submitting anything, or include newly ready tasks.
   work or verification.
 - **`blocked`:** Rex saw a persistent request for attention in the worker pane.
   Tell the user which pane needs input and keep that assignment in `pending`.
-- **`worker_tab_warning`:** The worker tab opened, but Rex could not link it,
-  place it next to the invoking tab, or start live title updates. Use
+- **`worker_tab_warning`:** Rex could not link the worker tab, place it next to
+  the invoking tab, or start live title updates. Use
   `detail.window_id` to find the existing tab. Keep tracking the assignment
   without opening a replacement.
 - **`reconcile`:** Inspect the pane, assignment, and its active tools. Carry

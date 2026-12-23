@@ -1,14 +1,6 @@
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/init%.lua$")
 local titles = dofile(root .. "/titles.lua")
 
-local function find_window(windows, id)
-  for _, window in ipairs(windows) do
-    if window.window_id == id then
-      return window
-    end
-  end
-end
-
 local function inherited_cwd(target)
   local process = rex.block.call("com.superlogical.terminal", "process", target)
   if process then
@@ -104,22 +96,64 @@ local function start_tab_listener(session)
     for _ = 1, 20 do
       local delay = assert(rex.exec({ "/bin/sleep", "0.1" }))
       assert(delay.ok, delay.stderr)
-      if tab_listener(session, label) then
+      client = tab_listener(session, label)
+      if client then
         -- A newly registered listener schedules its own initial refresh.
-        return
+        return client
       end
     end
     error("Breadcrumbs tab listener did not register")
   end
 
-  -- The tab creation event may have arrived before its title record was saved.
-  assert(rex.call("client.perform", {
+  return client
+end
+
+local function request_tab_listener(session, client, action, args)
+  local response, err = rex.call("client.perform", {
     client_id = client,
     session_id = session,
-    action = titles.refresh_action,
+    action = action,
+    args = args,
     timeout_ms = 1000,
-  }))
+  })
+  if not response and err:find("Unknown Breadcrumbs listener request", 1, true) then
+    error("Restart this session's Breadcrumbs listener to load the tab title API", 0)
+  end
+  return assert(response, err).result
 end
+
+rex.action({
+  name = "breadcrumbs_window_title",
+  title = "Breadcrumbs: Tab title",
+  description = "Read a linked tab's title or transfer control of its label.",
+  args = {
+    window_id = "string",
+    max_length = "integer?",
+    owner = "string?",
+    keep_trail = "boolean?",
+  },
+  run = function(ctx, args)
+    assert(not ctx.server, "Breadcrumbs needs a local Rex session")
+    local session = ctx.session_id
+    local limit = args.max_length
+    assert(not limit or (limit >= 8 and limit <= 128), "Use a title length between 8 and 128")
+    if args.owner then
+      assert(args.owner == "external" or args.owner == "manual", "Use an external or manual owner")
+      return request_tab_listener(
+        session,
+        start_tab_listener(session),
+        titles.window_title_action,
+        args
+      )
+    end
+    local client = tab_listener(session, titles.watcher_label(session))
+    if client then
+      return request_tab_listener(session, client, titles.window_title_action, args)
+    end
+    local view = assert(rex.session.view({ session_id = session }))
+    return { title = titles.resolve_title(args.window_id, view, limit) }
+  end,
+})
 
 rex.action({
   name = "new_subtab",
@@ -142,19 +176,21 @@ rex.action({
     local parent
     if args.parent_window_id then
       parent = assert(
-        find_window(windows, args.parent_window_id),
+        titles.find_window(windows, args.parent_window_id),
         "The parent tab must be in this Rex session"
       )
     else
       local block = assert(ctx.block_id, "Run New Sub-tab from a pane in the parent tab")
       local info = assert(rex.session.describe_block({ session_id = session, block_id = block }))
-      parent =
-        assert(find_window(windows, info.block.window_id), "The invoking pane must be in a tab")
+      parent = assert(
+        titles.find_window(windows, info.block.window_id),
+        "The invoking pane must be in a tab"
+      )
     end
 
     local parent_record = titles.read(parent.window_id)
     if not args.parent_window_id and args.nested == false and parent_record then
-      local sibling_parent = find_window(windows, parent_record.parent_id)
+      local sibling_parent = titles.find_window(windows, parent_record.parent_id)
       if sibling_parent then
         parent = sibling_parent
         parent_record = titles.read(parent.window_id)
@@ -217,7 +253,10 @@ rex.action({
       end
     end
     if linked then
-      local started, sync_error = pcall(start_tab_listener, session)
+      local started, sync_error = pcall(function()
+        -- The creation event may have arrived before its title record was saved.
+        request_tab_listener(session, start_tab_listener(session), titles.refresh_action)
+      end)
       if not started then
         created.title_sync_error = sync_error
       end

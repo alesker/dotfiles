@@ -6,7 +6,16 @@ end
 local M = {
   state_dir = state_home .. "/rex/breadcrumbs",
   refresh_action = "breadcrumbs.refresh_titles",
+  window_title_action = "breadcrumbs.window_title",
 }
+
+function M.find_window(windows, id)
+  for _, window in ipairs(windows or {}) do
+    if window.window_id == id then
+      return window
+    end
+  end
+end
 
 -- Rex trims leading spaces. A zero-width space keeps the indentation.
 local indentation_marker = "\226\128\139"
@@ -109,8 +118,8 @@ function M.split_label(label)
   return label, ""
 end
 
-function M.label(parent_trail, suffix, indentation, tag)
-  local limit = 128 - length(tag)
+function M.label(parent_trail, suffix, indentation, tag, max_length)
+  local limit = (max_length or 128) - length(tag)
   local prefix = tab_prefix
   if indentation > 0 then
     -- Leave room for the arrow, separator, and at least one character on each side.
@@ -205,6 +214,9 @@ function M.saved_trail(record, label)
 end
 
 function M.parent_trail(session, window, names, record)
+  if record and record.title_released then
+    return record.trail
+  end
   local saved = M.saved_trail(record, window.label)
   if saved then
     return saved
@@ -227,6 +239,54 @@ end
 
 function M.program_suffix(session, window, names, command_name)
   return foreground_name(session, window.focused_block_id, names) or command_name or M.shell_name()
+end
+
+function M.suffix(session, window, record, names)
+  local command_name = record.command_block_id
+    and record.command_block_id == window.focused_block_id
+    and record.command_name
+  return record.suffix or M.program_suffix(session, window, names, command_name)
+end
+
+local function current_parent_trail(view, record, observed_trails)
+  local last_trail = observed_trails and observed_trails[record.parent_id] or record.parent_trail
+  local parent = M.find_window(view.windows, record.parent_id)
+  if parent then
+    local parent_record = M.read(parent.window_id)
+    local generated = parent_record
+      and not parent_record.manual_label
+      and M.saved_trail(parent_record, parent.label)
+    if generated or (parent_record and parent_record.title_released) then
+      return M.extend_trail(
+        current_parent_trail(view, parent_record, observed_trails),
+        M.suffix(view.session_id, parent, parent_record)
+      )
+    end
+    return M.parent_trail(view.session_id, parent, nil, parent_record) or last_trail
+  end
+  return last_trail
+end
+
+-- Return the generated title of a linked tab, independently of its displayed label.
+-- An optional length limit leaves room for callers to add their own text.
+function M.title(window_id, max_length)
+  local result, err =
+    rex.invoke("breadcrumbs_window_title", { window_id = window_id, max_length = max_length })
+  return result and result.title, err
+end
+
+function M.resolve_title(window_id, view, max_length, observed_trails)
+  local window = M.find_window(view.windows, window_id)
+  local record = window and M.read(window_id)
+  if record then
+    return M.label(
+      current_parent_trail(view, record, observed_trails),
+      M.suffix(view.session_id, window, record),
+      record.indentation,
+      "",
+      max_length
+    )
+  end
 end
 
 local function record_path(window_id)

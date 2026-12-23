@@ -491,6 +491,74 @@ end
 local worker_tab_path = state .. "/worker-tab.json"
 local worker_tab = args.tasks and handoff.read(worker_tab_path)
 
+local function start_worker_tab_listener(window_id)
+  local id = window_id:gsub("^window:", "")
+  local label = "thrall-worker-tab:" .. id
+  if handoff.receiver(label) then
+    return
+  end
+
+  local server = assert(rex.call("server.status", {}))
+  local endpoint
+  for _, listener in ipairs(server.listeners) do
+    if listener.transport == "unix" then
+      endpoint = listener.endpoint
+      break
+    end
+  end
+  assert(endpoint, "No local Rex socket for the Thrall tab listener")
+  local title_state = state .. "/../worker-tab-" .. id
+  -- The tab can outlive the mission receiver.
+  local process = assert(rex.exec.start({
+    "/usr/bin/lockf",
+    "-ks",
+    "-t",
+    "0",
+    title_state .. ".lock",
+    "rex",
+    "--autostart=false",
+    "--server",
+    endpoint,
+    "do",
+    "--session",
+    rex.session_id,
+    "--fail-fast",
+    root .. "/watch_worker_tab.lua",
+    "--args",
+    assert(rex.json.encode({
+      window_id = window_id,
+      client_label = label,
+      state_path = title_state .. ".json",
+    })),
+  }, { detach = true, stdout = false }))
+  for _ = 1, 40 do
+    local result, err = process:wait(0.1)
+    if result then
+      -- EX_TEMPFAIL means another launcher holds the tab's lock.
+      assert(
+        result.ok or result.code == 75,
+        result.stderr ~= "" and result.stderr
+          or "Thrall tab listener exited with status " .. result.code
+      )
+      return
+    end
+    assert(err == "timeout", err)
+    if handoff.receiver(label) then
+      return
+    end
+  end
+  error("Thrall tab listener did not register for " .. window_id)
+end
+
+local function watch_worker_tab(window_id)
+  if window_id then
+    local ok, err = pcall(start_worker_tab_listener, window_id)
+    if not ok then
+      emit("worker_tab_warning", nil, { window_id = window_id, title_sync_error = tostring(err) })
+    end
+  end
+end
+
 local function save_worker_tab(record)
   handoff.save(worker_tab_path, record)
   worker_tab = record
@@ -540,6 +608,19 @@ if args.tasks and args.recover_worker_tab ~= nil then
   end
 end
 
+local found, window_id = pcall(function()
+  if args.tasks then
+    return current_worker_tab()
+  end
+  local saved = handoff.read(worker_tab_path)
+  return saved and window_in_session(saved.window_id)
+end)
+if found then
+  watch_worker_tab(window_id)
+else
+  rex.log("warn", "Cannot look up the worker tab for title updates: " .. tostring(window_id))
+end
+
 local function open_worker_tab(id, label, options)
   local parent_window_id = assert(describe(anchor).window_id, "The coordinator must be in a tab")
   -- Reserve this creation before Rex can start the first worker.
@@ -556,6 +637,9 @@ local function open_worker_tab(id, label, options)
   local window_id = assert(tab.window_id, "Rex did not return a worker tab")
   save_worker_tab({ window_id = window_id })
   local block = assert(tab.block_ids[1], "Rex did not return a worker pane")
+  if not tab.link_error then
+    watch_worker_tab(window_id)
+  end
   if tab.link_error or tab.placement_error or tab.title_sync_error then
     emit("worker_tab_warning", block, {
       window_id = window_id,
@@ -723,6 +807,7 @@ local function dispatch(task)
       if not expected then
         assert(window_id ~= describe(anchor).window_id, "Recover the worker in a separate tab")
         save_worker_tab({ window_id = window_id })
+        watch_worker_tab(window_id)
       end
     end
   else
