@@ -9,6 +9,12 @@ Coordinate from the current agent session. If you are a worker, follow your
 Rex assignment. Respect the user's authorization and the invoking agent's
 permissions.
 
+**Treehouse is mandatory for all mission worktrees.** Use it to create, enter,
+inspect, manage, and return worktrees so the user can reopen each one by slot.
+Do not bypass Treehouse with Git commands, filesystem operations, or other
+worktree tools. If a required Treehouse operation fails, stop the affected work
+and report the blocker.
+
 When the task is clear and you can dispatch workers, say **“Zug-zug.”** once per
 user assignment and continue. Ask any blocking questions first. Skip the
 acknowledgment in Plan or read-only mode, for plan or status requests, and when
@@ -40,9 +46,9 @@ Start **one worker per ready task**. Batch large sets of ready tasks and dispatc
 every task in a batch before waiting. Independent workers can share a checkout
 only with disjoint write paths (including build and test outputs), stable shared
 inputs, and no staging, commits, or other Git state changes while they run.
-Serialize work with overlapping writes or Git state changes, or use separate
-explicitly selected checkouts. Each worker handles or delegates its subtasks
-without opening more Rex panes.
+In the same checkout, serialize work with overlapping writes or Git state
+changes. Each worker handles or delegates its subtasks without opening more
+Rex panes.
 
 When coordinating in Plan or read-only mode, say
 **“No Rex workers will start in this mode.”** Show the proposed split and
@@ -53,11 +59,11 @@ any open decisions. A plan or status request alone does not authorize dispatch.
 1. Identify the invoking Rex pane and keep its full ID as the target for
    orchestration and reports. If the coordinator runs outside Rex and no
    target was named, ask which existing Rex tab to use.
-2. Choose one unique mission label. By default, lease one Treehouse checkout
-   per assigned repository under that label. Use `mission/$label` for writable
-   leases; read-only leases can stay detached. Honor explicitly selected
-   checkouts and reuse the recorded paths for revisions and verification. See
-   the [checkout commands](references/warchief.md#checkouts).
+2. Choose one unique mission label. Use one Treehouse lease per assigned
+   repository under that label, including for explicitly selected checkouts.
+   Use `mission/$label` for writable leases; read-only leases can stay detached.
+   Follow the [checkout commands](references/warchief.md#checkouts) and reuse
+   the verified leases for revisions and verification.
 3. Record the selected role and a stable assignment ID for each task before
    opening panes. The [dispatch recipe](references/warchief.md#workers) starts
    the mission receiver, opens the first worker in a shared Rex tab next to
@@ -76,30 +82,33 @@ any open decisions. A plan or status request alone does not authorize dispatch.
    [mission cleanup](#wrap-up-the-mission). A timeout or pane exit does not
    establish that the assignment or its tools have stopped.
 5. Confirm the final deliverables match the verification evidence. Report each
-   checkout, its branch, any local commit SHAs, the results against the original
-   criteria, and any remaining gaps. The user reviews and pushes the work.
-   Use the same recorded checkout for any revisions the user requests. Stop the
-   mission receiver when the reports are collected and the work is finished.
+   checkout's source repository, path, branch, and Treehouse slot. Give the
+   exact `treehouse enter SLOT` command to run from the source repository, with
+   the actual slot name. Include any local commit SHAs, the results against the
+   original criteria, and any remaining gaps. The user reviews and pushes the
+   work. Use the same verified lease for any revisions the user requests. Stop
+   the mission receiver when the reports are collected and the work is finished.
 
 ## Include in worker assignments
 
 Give every worker these instructions and the guidance that applies to its task.
 
 - State the outcome, task, allowed checkouts and write paths, subtasks, and
-  checks. Include the mission label, source repository, checkout path, lease ID,
-  and branch for each leased checkout. Workers use only their recorded checkouts.
-  Ask for the deliverable or its paths, any authorized commit SHAs, and the
-  commands and results of applicable checks after the final edits. Report
-  blockers explicitly.
+  checks. Include the mission label, source repository, checkout path, slot,
+  lease ID, and branch for each checkout. Ask for the deliverable or its paths,
+  any authorized commit SHAs, and the commands and results of applicable checks
+  after the final edits. Report blockers explicitly.
+- Work only in the verified Treehouse checkouts in your assignment. The
+  coordinator manages worktrees. Do not acquire, create, move, remove, or
+  return worktrees. Report a missing or unusable checkout as `blocked`.
 - Follow repository instructions. Delegate independent subtasks to native
   subagents when useful. Keep them within your authority and write limits.
-  Wait for their results. Work locally in the assigned checkouts. When sharing a
-  checkout in parallel, keep all writes inside the assigned paths and leave Git
-  state unchanged. Do not start Rex workers, acquire or return worktrees, switch
-  task branches, discard work, install software or dependencies, or publish
-  anything. Commit only with explicit authorization. Finish or stop tools using
-  the checkouts before running the assignment's Rex report command. Send one
-  report and wait for its receipt before ending the turn.
+  Wait for their results. When sharing a checkout in parallel, keep all writes
+  inside the assigned paths and leave Git state unchanged. Do not start Rex
+  workers, switch task branches, discard work, install software or dependencies,
+  or publish anything. Commit only with explicit authorization. Finish or stop
+  tools using the checkouts before running the assignment's Rex report command.
+  Send one report and wait for its receipt before ending the turn.
 
 ### Technical research
 
@@ -169,7 +178,8 @@ following steps only for missions the user explicitly selects for cleanup:
 - Merge a mission branch only when the user explicitly approves the merge and
   its local target branch. Don't push.
 - Close the mission's worker panes and stop its receiver if it's still running.
-- Return clean Treehouse worktrees by lease ID. Keep any checkout with
+- Return clean worktrees with `treehouse return --if-lease-id`. See the
+  [checkout commands](references/warchief.md#checkouts). Keep any checkout with
   uncommitted or unmerged work.
 - Delete a local mission branch only when the user explicitly approves its
   deletion and you have verified that it is merged. Report anything still open.

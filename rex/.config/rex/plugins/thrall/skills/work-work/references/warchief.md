@@ -32,27 +32,37 @@ assignment.
 
 ## Checkouts
 
+Use Treehouse for every mission worktree. The coordinator acquires, verifies,
+and returns the leases. If Treehouse cannot complete a required operation,
+stop the affected work and report the blocker. Do not use another worktree
+tool or a checkout outside Treehouse as a fallback.
+
 Choose a unique, lowercase mission label, for example `media-report-4e8d2c`,
 and use it in every assigned repository. Labels start with a lowercase letter
-or digit, can contain hyphens, and can be at most 64 characters long. By default,
-the coordinator acquires one lease for that label in each repository:
+or digit, can contain hyphens, and can be at most 64 characters long. Use one
+lease for that label in each assigned repository. Acquire it with this helper:
 
 ```sh
 helper="$HOME/.config/rex/plugins/thrall/checkout.sh"
 sh "$helper" get "$repo" "$label"
 ```
 
-Pass the absolute checkout root. Use the same Treehouse pool settings for
-every lookup. `get` reuses the lease if it exists. Otherwise, it runs
+Pass the absolute source repository root. Use the same Treehouse pool settings
+for every command. `get` reuses the lease if it exists. Otherwise, it runs
 `treehouse get --no-fetch --lease --lease-holder "$label" -b "mission/$label" --json`.
 Use `get-detached` for an entirely read-only repository. Both accept an optional
-base branch after the label on first acquisition. Wait for prerequisites that
-affect the base before acquiring it.
+local base branch after the label on first acquisition, for example
+`sh "$helper" get "$repo" "$label" "$base"`. Wait for prerequisites that affect
+the base before acquiring the lease.
+
+Use `treehouse status --json` from the source repository to inspect its pool.
+If the user selects an existing checkout, it must appear there with a lease
+for the mission label. Use the helper below to verify that lease before
+accepting the checkout.
 
 Record the returned `path`, `name` (the slot), `lease_id`, `branch`, and the
-starting commit (`git -C "$checkout" rev-parse HEAD`). The coordinator checks the
-lease before opening the pane or submitting work. To diagnose a lease problem,
-look it up by ID:
+starting commit (`git -C "$checkout" rev-parse HEAD`). Before opening or
+resuming a pane or submitting work, verify the recorded lease:
 
 ```sh
 sh "$helper" enter "$repo" "$label" "$lease_id"
@@ -60,26 +70,26 @@ sh "$helper" enter "$repo" "$label" "$lease_id"
 
 `enter` finds the slot by its exact `lease_holder` in the assigned repository,
 checks the lease ID, and resolves its path with `treehouse enter --print-path`.
-It does not acquire a new slot. If the lease is missing, ambiguous or changed,
-stop and inspect the original checkout before proceeding.
+It returns lease metadata as JSON without acquiring a new slot. Use the
+resolved path as the working directory after confirming that the path and
+branch still match the mission record. If the lease is missing, ambiguous, or
+changed, stop and report the blocker.
 
-For manual review or push, the user can run `treehouse enter SLOT` from the source
-repository while that lease is still current. Closing a pane or exiting the
-shell leaves the lease in place. After all workers and tools stop and the work
-is preserved, release the lease with the user's authorization:
+For manual review or push, give the user the exact `treehouse enter SLOT`
+command with the recorded slot name. The user runs it from the source repository
+with the same pool settings while the lease is still current. Closing a pane or
+exiting the shell leaves the lease in place.
+
+For authorized cleanup, wait for all workers and tools to stop. Keep leases
+with uncommitted or unmerged work. Return each remaining worktree by its
+recorded lease ID:
 
 ```sh
 treehouse return --if-lease-id "$lease_id" "$checkout"
 ```
 
-The local mission branch and its commits survive return. Preserve uncommitted
-changes before releasing the slot.
-
-An explicitly selected `worktree` path takes precedence. Confirm it belongs
-to the repository and is dedicated to this mission. For a Treehouse slot,
-require a lease with the mission label and record its ID. For `new_from`, use
-`git worktree add` with an authorized local ref and a new path outside the pool.
-Use `mission/$label` if creating a branch. Reuse those exact paths for later work.
+The local mission branch and its commits survive return. If the return fails,
+report the blocker.
 
 ## Verification scope
 
@@ -115,11 +125,11 @@ assignment=$(jq -cn --arg id "msg_${id//-/}" --arg text "$prompt" \
 
 Build `$batch` as a JSON object with the mission `label` and a `tasks` array.
 Each task has a `name`, `role` (the exact `id` from discovery), `assignment`
-object, and `checkouts` array. Use `{ "path": "/absolute/checkout" }` for an
-explicit checkout outside the pool. For a Treehouse checkout, also include the
-absolute source `repo`, `lease_id`, and the recorded `branch` (an empty string
-for detached HEAD). The first checkout supplies the pane's working directory.
-Include all approved paths and starting commits in the prompt. Describe the
+object, and `checkouts` array. For every checkout, include the absolute
+Treehouse `path`, absolute source `repo`, `lease_id`, and recorded `branch` (an
+empty string for detached HEAD). The first checkout supplies the pane's working
+directory. Follow the [worker assignment instructions](../SKILL.md#include-in-worker-assignments)
+and include all approved paths and starting commits in the prompt. Describe the
 work in technical terms. Leave role IDs and pane labels out of prompts.
 
 Run one `rex do` invocation at a time for this mission, always against the
@@ -277,8 +287,9 @@ even when Rex did not confirm the pane.
 - **Unconfirmed OpenCode launch or early exit:** Retry submission with the same
   assignment ID. If no pane was recorded, the prompt was never sent. Find
   the pane for the `session_id` in the `reconcile` event's `worker`. If no
-  pane is running that session, run
-  `opencode --session SESSION_ID` directly in the assigned checkout.
+  pane is running that session, verify the recorded lease with the
+  [checkout helper](#checkouts). Run `opencode --session SESSION_ID` in the
+  working directory resolved by Treehouse.
   Split in the shared worker tab with `rex split --shell=none --focus=false`.
   If the worker tab is gone, call `new_subtab` from the invoking pane with
   `label: "workers"`, `focus: false`, and `parent_window_id` set to the invoking
